@@ -42,7 +42,25 @@
     font-size: 11px; cursor: pointer;
   }
   #stop-camera-btn:hover { background: rgba(255,255,255,0.12); }
-  #stop-camera-btn[hidden] { display: none; }
+  #stop-camera-btn[hidden], #pause-btn[hidden] { display: none; }
+  #pause-btn {
+    margin: 9px 0 0 6px; padding: 6px 10px; border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 8px; color: #eaf2ff; background: rgba(10,13,18,0.72);
+    font-size: 11px; cursor: pointer;
+  }
+  #pause-overlay {
+    position: absolute; inset: 0; z-index: 24; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; background: rgba(5, 6, 10, 0.82); text-align: center;
+  }
+  #pause-overlay.active { display: flex; }
+  #pause-overlay h2 { color: #9dffc0; font-size: 26px; margin-bottom: 8px; }
+  #pause-overlay p { color: #8f9db3; font-size: 13px; margin-bottom: 18px; }
+  #resume-btn {
+    background: linear-gradient(135deg, #4ee08a, #4ee0ff);
+    border: none; color: #06110b; padding: 11px 24px; border-radius: 999px;
+    font-size: 14px; font-weight: 700; cursor: pointer;
+  }
   #score-panel {
     position: absolute;
     top: 16px; left: 50%;
@@ -155,7 +173,10 @@
   <h1>Steer with both hands</h1>
   <p>Hold up both hands like gripping a steering wheel. Tilt them to steer left or right. Spread your hands apart to speed up, bring them together to slow down. Dodge the cones and cars.</p>
   <div id="status" class="searching"><span class="dot"></span><span id="status-text">Show me both hands</span></div>
-  <button id="stop-camera-btn" type="button" hidden>Stop camera</button>
+  <div>
+    <button id="pause-btn" type="button" hidden>Pause</button>
+    <button id="stop-camera-btn" type="button" hidden>Stop camera</button>
+  </div>
 </div>
 
 <div id="score-panel">
@@ -177,6 +198,12 @@
   <h2>Crashed!</h2>
   <div id="gameover-score">Distance: 0</div>
   <button id="retry-btn">Try again</button>
+</div>
+
+<div id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+  <h2 id="pause-title">Game paused</h2>
+  <p>Your run is paused. Resume whenever you're ready.</p>
+  <button id="resume-btn" type="button">Resume</button>
 </div>
 
 <div id="start-overlay">
@@ -374,6 +401,7 @@ const manualKeys = new Set();
 const touchButtons = new Set();
 let distance = 0;
 let gameOver = false;
+let paused = false;
 const MIN_SPEED = 9, MAX_SPEED = 24;
 const LATERAL_SPEED = 7.5;
 
@@ -381,11 +409,31 @@ const scoreValue = document.getElementById('score-value');
 const speedBarFill = document.getElementById('speed-bar-fill');
 const gameoverOverlay = document.getElementById('gameover-overlay');
 const gameoverScore = document.getElementById('gameover-score');
+const pauseBtn = document.getElementById('pause-btn');
+const pauseOverlay = document.getElementById('pause-overlay');
+const resumeBtn = document.getElementById('resume-btn');
+
+function setPaused(nextPaused) {
+  if (gameOver) return;
+  paused = nextPaused;
+  pauseOverlay.classList.toggle('active', paused);
+  pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+}
+
+function togglePause() {
+  setPaused(!paused);
+}
+
+pauseBtn.addEventListener('click', togglePause);
+resumeBtn.addEventListener('click', () => setPaused(false));
 
 function resetGame() {
   for (const o of obstacles) { scene.remove(o.mesh); }
   obstacles.length = 0;
   carX = 0; steerInput = 0; distance = 0; gameOver = false;
+  paused = false;
+  pauseOverlay.classList.remove('active');
+  pauseBtn.textContent = 'Pause';
   spawnAcc = 0; nextSpawnGap = 10;
   gameoverOverlay.style.display = 'none';
 }
@@ -394,6 +442,9 @@ document.getElementById('retry-btn').addEventListener('click', resetGame);
 function crash() {
   if (gameOver) return;
   gameOver = true;
+  paused = false;
+  pauseOverlay.classList.remove('active');
+  pauseBtn.hidden = true;
   beep(140, 0.5, 'sawtooth');
   gameoverScore.textContent = 'Distance: ' + Math.floor(distance);
   gameoverOverlay.style.display = 'flex';
@@ -406,7 +457,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  if (!gameOver) {
+  if (!gameOver && !paused) {
     if (manualControlActive) {
       const leftPressed = manualKeys.has('arrowleft') || manualKeys.has('a') || touchButtons.has('left');
       const rightPressed = manualKeys.has('arrowright') || manualKeys.has('d') || touchButtons.has('right');
@@ -567,6 +618,8 @@ const touchControls = document.getElementById('touch-controls');
 
 function startManualMode(mode) {
   document.body.classList.add('no-camera');
+  pauseBtn.hidden = false;
+  setPaused(false);
   manualControlActive = true;
   manualKeys.clear();
   touchButtons.clear();
@@ -583,6 +636,11 @@ touchBtn.addEventListener('click', () => startManualMode('touch'));
 
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
+  if (key === 'p' && !event.repeat && !gameOver && startOverlay.style.display === 'none') {
+    event.preventDefault();
+    togglePause();
+    return;
+  }
   const controlKeys = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'];
   if (!manualControlActive || !controlKeys.includes(key)) return;
   event.preventDefault();
@@ -642,6 +700,8 @@ function releaseCameraResources() {
 
 function stopCameraAndReturnToMenu() {
   releaseCameraResources();
+  pauseBtn.hidden = true;
+  setPaused(false);
   manualControlActive = false;
   manualKeys.clear();
   touchButtons.clear();
@@ -678,6 +738,8 @@ startBtn.addEventListener('click', async () => {
     });
     mpCamera.start();
 
+    pauseBtn.hidden = false;
+    setPaused(false);
     stopCameraBtn.hidden = false;
     startOverlay.style.display = 'none';
   } catch (err) {
