@@ -36,6 +36,13 @@
   #status .dot { width: 7px; height: 7px; border-radius: 50%; background: #555; }
   #status.tracking .dot { background: #4ee08a; box-shadow: 0 0 6px #4ee08a; }
   #status.searching .dot { background: #e0b34e; }
+  #stop-camera-btn {
+    margin-top: 9px; padding: 6px 10px; border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 8px; color: #eaf2ff; background: rgba(10,13,18,0.72);
+    font-size: 11px; cursor: pointer;
+  }
+  #stop-camera-btn:hover { background: rgba(255,255,255,0.12); }
+  #stop-camera-btn[hidden] { display: none; }
   #score-panel {
     position: absolute;
     top: 16px; left: 50%;
@@ -148,6 +155,7 @@
   <h1>Steer with both hands</h1>
   <p>Hold up both hands like gripping a steering wheel. Tilt them to steer left or right. Spread your hands apart to speed up, bring them together to slow down. Dodge the cones and cars.</p>
   <div id="status" class="searching"><span class="dot"></span><span id="status-text">Show me both hands</span></div>
+  <button id="stop-camera-btn" type="button" hidden>Stop camera</button>
 </div>
 
 <div id="score-panel">
@@ -473,6 +481,8 @@ animate();
 
 // ================= MediaPipe Hands =================
 const videoEl = document.getElementById('video');
+let cameraStream = null;
+let mpCamera = null;
 const overlay = document.getElementById('overlay');
 const octx = overlay.getContext('2d');
 const statusBox = document.getElementById('status');
@@ -550,6 +560,7 @@ hands.onResults(onResults);
 const startOverlay = document.getElementById('start-overlay');
 const startBtn = document.getElementById('start-btn');
 const errorMsg = document.getElementById('error-msg');
+const stopCameraBtn = document.getElementById('stop-camera-btn');
 const keyboardBtn = document.getElementById('keyboard-btn');
 const touchBtn = document.getElementById('touch-btn');
 const touchControls = document.getElementById('touch-controls');
@@ -615,7 +626,39 @@ touchControls.querySelectorAll('.touch-control').forEach((button) => {
   button.addEventListener('contextmenu', (event) => event.preventDefault());
 });
 
+function releaseCameraResources() {
+  if (mpCamera) {
+    try { mpCamera.stop(); } catch (error) {}
+    mpCamera = null;
+  }
+  if (cameraStream) {
+    cameraStream.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
+  }
+  videoEl.pause();
+  videoEl.srcObject = null;
+  stopCameraBtn.hidden = true;
+}
+
+function stopCameraAndReturnToMenu() {
+  releaseCameraResources();
+  manualControlActive = false;
+  manualKeys.clear();
+  touchButtons.clear();
+  touchControls.classList.remove('active');
+  document.body.classList.remove('no-camera');
+  statusBox.className = 'searching';
+  statusText.textContent = 'Camera stopped';
+  startBtn.disabled = false;
+  startBtn.textContent = 'Enable camera';
+  startOverlay.style.display = 'flex';
+}
+
+stopCameraBtn.addEventListener('click', stopCameraAndReturnToMenu);
+window.addEventListener('pagehide', releaseCameraResources);
+
 startBtn.addEventListener('click', async () => {
+  releaseCameraResources();
   document.body.classList.remove('no-camera');
   manualControlActive = false;
   touchControls.classList.remove('active');
@@ -624,19 +667,21 @@ startBtn.addEventListener('click', async () => {
   startBtn.disabled = true;
   startBtn.textContent = 'Starting...';
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 360 } });
-    videoEl.srcObject = stream;
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 360 } });
+    videoEl.srcObject = cameraStream;
     await videoEl.play();
 
-    const mpCamera = new Camera(videoEl, {
+    mpCamera = new Camera(videoEl, {
       onFrame: async () => { await hands.send({ image: videoEl }); },
       width: 480,
       height: 360
     });
     mpCamera.start();
 
+    stopCameraBtn.hidden = false;
     startOverlay.style.display = 'none';
   } catch (err) {
+    releaseCameraResources();
     errorMsg.style.display = 'block';
     errorMsg.textContent = 'Could not access the camera: ' + err.message + '. Check your browser permissions and try again.';
     startBtn.disabled = false;
