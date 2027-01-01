@@ -432,7 +432,11 @@ function resetGame() {
   obstacles.length = 0;
   carX = 0; steerInput = 0; distance = 0; gameOver = false;
   paused = false;
+  manualKeys.clear();
+  touchButtons.clear();
+  document.querySelectorAll('#touch-controls button.pressed').forEach((button) => button.classList.remove('pressed'));
   pauseOverlay.classList.remove('active');
+  pauseBtn.hidden = false;
   pauseBtn.textContent = 'Pause';
   spawnAcc = 0; nextSpawnGap = 10;
   gameoverOverlay.style.display = 'none';
