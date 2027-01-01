@@ -1,0 +1,17 @@
+# Operating-system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local editor and tooling state
+.idea/
+.history/
+
+# Local logs and temporary files
+*.log
+*.tmp
+
+# Local environment values (never commit secrets)
+.env
+.env.*
+!.env.example
