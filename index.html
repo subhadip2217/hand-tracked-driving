@@ -96,6 +96,28 @@
     font-size: 14px; font-weight: 700; cursor: pointer;
   }
   #start-btn:disabled { opacity: 0.5; cursor: default; }
+  #alternate-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+  #alternate-controls button {
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2);
+    color: #eaf2ff; padding: 10px 16px; border-radius: 999px; font-size: 13px;
+    font-weight: 600; cursor: pointer;
+  }
+  #alternate-controls button:hover { background: rgba(255,255,255,0.14); }
+  #touch-controls {
+    position: absolute; left: 16px; right: 16px; bottom: 72px; z-index: 15;
+    display: none; align-items: end; justify-content: space-between; pointer-events: none;
+  }
+  #touch-controls.active { display: flex; }
+  #touch-controls .touch-cluster { display: flex; gap: 10px; pointer-events: auto; }
+  #touch-controls button {
+    width: 60px; height: 60px; border: 1px solid rgba(255,255,255,0.24);
+    border-radius: 18px; color: #eaf2ff; background: rgba(12,18,24,0.78);
+    backdrop-filter: blur(8px); font-size: 22px; font-weight: 700; touch-action: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  #touch-controls button:active, #touch-controls button.pressed {
+    background: rgba(78,224,138,0.32); border-color: #4ee08a;
+  }
   #error-msg { color: #ff8080; font-size: 12px; margin-top: 14px; max-width: 300px; text-align: center; display: none; }
 </style>
 </head>
@@ -134,7 +156,22 @@
   <h2>Drive with your hands on an invisible wheel</h2>
   <p>Webcam hand tracking turns both your hands into a steering wheel — tilt to steer, spread to accelerate. Runs entirely in your browser, nothing is recorded.</p>
   <button id="start-btn">Enable camera</button>
-  <div id="error-msg"></div>
+  <div id="alternate-controls" aria-label="Alternative ways to play">
+    <button id="keyboard-btn" type="button">Play with keyboard</button>
+    <button id="touch-btn" type="button">Play with touch</button>
+  </div>
+  <div id="error-msg" role="status" aria-live="polite"></div>
+</div>
+
+<div id="touch-controls" aria-label="Touch driving controls">
+  <div class="touch-cluster">
+    <button class="touch-control" data-touch="left" type="button" aria-label="Steer left">←</button>
+    <button class="touch-control" data-touch="right" type="button" aria-label="Steer right">→</button>
+  </div>
+  <div class="touch-cluster">
+    <button class="touch-control" data-touch="brake" type="button" aria-label="Brake">−</button>
+    <button class="touch-control" data-touch="accelerate" type="button" aria-label="Accelerate">+</button>
+  </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -304,6 +341,9 @@ function spawnObstacle() {
 let carX = 0;
 let steerInput = 0;
 let throttle = 0.15;
+let manualControlActive = false;
+const manualKeys = new Set();
+const touchButtons = new Set();
 let distance = 0;
 let gameOver = false;
 const MIN_SPEED = 9, MAX_SPEED = 24;
@@ -339,6 +379,14 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
 
   if (!gameOver) {
+    if (manualControlActive) {
+      const leftPressed = manualKeys.has('arrowleft') || manualKeys.has('a') || touchButtons.has('left');
+      const rightPressed = manualKeys.has('arrowright') || manualKeys.has('d') || touchButtons.has('right');
+      const acceleratePressed = manualKeys.has('arrowup') || manualKeys.has('w') || touchButtons.has('accelerate');
+      const brakePressed = manualKeys.has('arrowdown') || manualKeys.has('s') || touchButtons.has('brake');
+      steerInput = (rightPressed ? 1 : 0) - (leftPressed ? 1 : 0);
+      throttle = acceleratePressed ? 1 : (brakePressed ? 0 : 0.35);
+    }
     const speed = MIN_SPEED + throttle * (MAX_SPEED - MIN_SPEED);
 
     carX += steerInput * LATERAL_SPEED * dt;
@@ -482,8 +530,75 @@ hands.onResults(onResults);
 const startOverlay = document.getElementById('start-overlay');
 const startBtn = document.getElementById('start-btn');
 const errorMsg = document.getElementById('error-msg');
+const keyboardBtn = document.getElementById('keyboard-btn');
+const touchBtn = document.getElementById('touch-btn');
+const touchControls = document.getElementById('touch-controls');
+
+function startManualMode(mode) {
+  manualControlActive = true;
+  manualKeys.clear();
+  touchButtons.clear();
+  startOverlay.style.display = 'none';
+  touchControls.classList.toggle('active', mode === 'touch');
+  statusBox.className = 'tracking';
+  statusText.textContent = mode === 'touch'
+    ? 'Touch controls active'
+    : 'Keyboard controls active · WASD / arrows';
+}
+
+keyboardBtn.addEventListener('click', () => startManualMode('keyboard'));
+touchBtn.addEventListener('click', () => startManualMode('touch'));
+
+window.addEventListener('keydown', (event) => {
+  const key = event.key.toLowerCase();
+  const controlKeys = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'];
+  if (!manualControlActive || !controlKeys.includes(key)) return;
+  event.preventDefault();
+  manualKeys.add(key);
+});
+
+window.addEventListener('keyup', (event) => {
+  manualKeys.delete(event.key.toLowerCase());
+});
+
+window.addEventListener('blur', () => {
+  manualKeys.clear();
+  touchButtons.clear();
+  touchControls.querySelectorAll('button.pressed').forEach((button) => button.classList.remove('pressed'));
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    manualKeys.clear();
+    touchButtons.clear();
+    touchControls.querySelectorAll('button.pressed').forEach((button) => button.classList.remove('pressed'));
+  }
+});
+
+touchControls.querySelectorAll('.touch-control').forEach((button) => {
+  const control = button.dataset.touch;
+  const release = () => {
+    touchButtons.delete(control);
+    button.classList.remove('pressed');
+  };
+
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    touchButtons.add(control);
+    button.classList.add('pressed');
+    try { button.setPointerCapture(event.pointerId); } catch (error) {}
+  });
+  button.addEventListener('pointerup', release);
+  button.addEventListener('pointercancel', release);
+  button.addEventListener('lostpointercapture', release);
+  button.addEventListener('contextmenu', (event) => event.preventDefault());
+});
 
 startBtn.addEventListener('click', async () => {
+  manualControlActive = false;
+  touchControls.classList.remove('active');
+  manualKeys.clear();
+  touchButtons.clear();
   startBtn.disabled = true;
   startBtn.textContent = 'Starting...';
   try {
