@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest an improvement to gameplay, controls, or accessibility.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Explain the user need or limitation.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you think the feature should work.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Are there other approaches that could solve the same problem?
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Related area
+      options:
+        - Gameplay
+        - Hand tracking and camera
+        - Controls
+        - Accessibility
+        - Performance
+        - Documentation
+        - Other
+    validations:
+      required: true
