@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hand-tracked driving game</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -11,6 +12,7 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     overflow: hidden;
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
   }
   #scene-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
@@ -119,6 +121,23 @@
     background: rgba(78,224,138,0.32); border-color: #4ee08a;
   }
   #error-msg { color: #ff8080; font-size: 12px; margin-top: 14px; max-width: 300px; text-align: center; display: none; }
+  body.no-camera #video-wrap { display: none; }
+  @media (max-width: 640px) {
+    #hud { top: max(10px, env(safe-area-inset-top)); left: 12px; max-width: calc(100vw - 146px); }
+    #hud h1 { font-size: 13px; }
+    #hud p { font-size: 10px; line-height: 1.35; }
+    #status { font-size: 10px; }
+    #video-wrap { top: max(10px, env(safe-area-inset-top)); right: 12px; width: 112px; height: 84px; border-radius: 8px; }
+    #score-panel { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); padding: 6px 14px; }
+    #score-value { font-size: 18px; }
+    #speed-bar-wrap { bottom: max(18px, env(safe-area-inset-bottom)); width: min(160px, 42vw); }
+    #touch-controls { left: 10px; right: 10px; bottom: max(66px, calc(env(safe-area-inset-bottom) + 62px)); }
+    #touch-controls .touch-cluster { gap: 7px; }
+    #touch-controls button { width: 52px; height: 52px; border-radius: 15px; font-size: 20px; }
+    #start-overlay { padding: 20px; }
+    #start-overlay h2 { font-size: 19px; }
+    #start-overlay p { max-width: 90vw; font-size: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -188,7 +207,7 @@ const camera3d = new THREE.PerspectiveCamera(64, window.innerWidth / window.inne
 const camLookAtCurrent = new THREE.Vector3(0, 0.7, -10);
 let camRoll = 0;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 container.appendChild(renderer.domElement);
 
@@ -198,8 +217,9 @@ sun.position.set(6, 12, 4);
 scene.add(sun);
 
 window.addEventListener('resize', () => {
-  camera3d.aspect = window.innerWidth / window.innerHeight;
+  camera3d.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
   camera3d.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
@@ -535,6 +555,7 @@ const touchBtn = document.getElementById('touch-btn');
 const touchControls = document.getElementById('touch-controls');
 
 function startManualMode(mode) {
+  document.body.classList.add('no-camera');
   manualControlActive = true;
   manualKeys.clear();
   touchButtons.clear();
@@ -595,6 +616,7 @@ touchControls.querySelectorAll('.touch-control').forEach((button) => {
 });
 
 startBtn.addEventListener('click', async () => {
+  document.body.classList.remove('no-camera');
   manualControlActive = false;
   touchControls.classList.remove('active');
   manualKeys.clear();
